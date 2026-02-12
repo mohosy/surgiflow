@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.env
+.DS_Store
+.idea/
+.vscode/
+*.log
+*.tmp
+*.swp
+coverage.xml
+htmlcov/
+.mypy_cache/
+services/alert-java/target/
+streaming/flink-job/target/

@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flink-jobmanager
+  namespace: surgiflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: flink-jobmanager
+  template:
+    metadata:
+      labels:
+        app: flink-jobmanager
+    spec:
+      containers:
+        - name: flink-jobmanager
+          image: flink:1.18.1-scala_2.12-java17
+          args: ["jobmanager"]
+          env:
+            - name: JOB_MANAGER_RPC_ADDRESS
+              value: flink-jobmanager
+          ports:
+            - containerPort: 8081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flink-taskmanager
+  namespace: surgiflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: flink-taskmanager
+  template:
+    metadata:
+      labels:
+        app: flink-taskmanager
+    spec:
+      containers:
+        - name: flink-taskmanager
+          image: flink:1.18.1-scala_2.12-java17
+          args: ["taskmanager"]
+          env:
+            - name: JOB_MANAGER_RPC_ADDRESS
+              value: flink-jobmanager
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: flink-submit
+  namespace: surgiflow
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: flink-submit
+          image: surgiflow-flink-job:latest
+          command: ["/bin/bash", "/opt/flink/usrlib/submit.sh"]
+          env:
+            - name: FLINK_MASTER
+              value: flink-jobmanager:8081
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: redpanda:9092

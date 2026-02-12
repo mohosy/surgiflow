@@ -1,0 +1,144 @@
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.1.8
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp
+      - "1"
+      - --memory
+      - "1G"
+      - --reserve-memory
+      - "0M"
+      - --node-id
+      - "0"
+      - --check=false
+      - --kafka-addr
+      - PLAINTEXT://0.0.0.0:9092,OUTSIDE://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - PLAINTEXT://redpanda:9092,OUTSIDE://localhost:19092
+      - --set
+      - redpanda.auto_create_topics_enabled=true
+    ports:
+      - "19092:19092"
+      - "9644:9644"
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "info", "-X", "brokers=localhost:9092"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: surgiflow
+      POSTGRES_PASSWORD: surgiflow
+      POSTGRES_DB: surgiflow
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U surgiflow -d surgiflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  flink-jobmanager:
+    image: flink:1.18.1-scala_2.12-java17
+    command: jobmanager
+    ports:
+      - "8081:8081"
+    environment:
+      - JOB_MANAGER_RPC_ADDRESS=flink-jobmanager
+
+  flink-taskmanager:
+    image: flink:1.18.1-scala_2.12-java17
+    command: taskmanager
+    depends_on:
+      - flink-jobmanager
+    environment:
+      - JOB_MANAGER_RPC_ADDRESS=flink-jobmanager
+
+  flink-submit:
+    build:
+      context: .
+      dockerfile: streaming/flink-job/Dockerfile
+    depends_on:
+      - flink-jobmanager
+      - flink-taskmanager
+      - redpanda
+    environment:
+      FLINK_MASTER: flink-jobmanager:8081
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+    command: ["/bin/bash", "/opt/flink/usrlib/submit.sh"]
+
+  telemetry-sim:
+    build:
+      context: .
+      dockerfile: services/telemetry-sim/Dockerfile
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+    command: ["--bootstrap-servers", "redpanda:9092", "--mode", "stream", "--interval", "0.03"]
+
+  api-python:
+    build:
+      context: .
+      dockerfile: services/api-python/Dockerfile
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      DATABASE_URL: postgresql+psycopg://surgiflow:surgiflow@postgres:5432/surgiflow
+      ALERT_SERVICE_BASE_URL: http://alert-java:8081
+      ENRICHED_TOPIC: robot.telemetry.enriched.v1
+      REQUIRE_API_KEY: "true"
+      API_KEY: surgiflow-demo-key
+    ports:
+      - "8001:8000"
+
+  alert-java:
+    build:
+      context: .
+      dockerfile: services/alert-java/Dockerfile
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+    ports:
+      - "8082:8081"
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.1.4
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+volumes:
+  pgdata:

@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telemetry-sim
+  namespace: surgiflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: telemetry-sim
+  template:
+    metadata:
+      labels:
+        app: telemetry-sim
+    spec:
+      containers:
+        - name: telemetry-sim
+          image: surgiflow-telemetry-sim:latest
+          args: ["--bootstrap-servers", "redpanda:9092", "--mode", "stream", "--interval", "0.03"]

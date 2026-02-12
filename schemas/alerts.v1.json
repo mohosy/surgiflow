@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "alerts.v1",
+  "type": "object",
+  "required": [
+    "alert_id",
+    "site_id",
+    "procedure_id",
+    "severity",
+    "message",
+    "status",
+    "created_ts"
+  ],
+  "properties": {
+    "alert_id": { "type": "string" },
+    "site_id": { "type": "string" },
+    "procedure_id": { "type": "string" },
+    "severity": { "type": "string", "enum": ["HIGH", "CRITICAL"] },
+    "message": { "type": "string" },
+    "status": { "type": "string", "enum": ["OPEN", "ACKED"] },
+    "created_ts": { "type": "string", "format": "date-time" },
+    "fingerprint": { "type": "string" },
+    "occurrences": { "type": "integer", "minimum": 1 },
+    "anomaly_score": { "type": "number" },
+    "metric_name": { "type": "string" },
+    "metric_value": { "type": "number" }
+  },
+  "additionalProperties": false
+}
